@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Genius star checker</title>
+<meta name="claude:search" content="A solver for the Genius Star triangle puzzle. Enter the seven blocked numbers, by rolling virtual dice, tapping the numbers rolled on real dice, tapping the star-shaped board or typing them, and it says whether the light blue genius star can be made, how many solutions exist, and how many need no flipped pieces. Solutions can be paged through on the board. Black star board on a bright blue page.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#58bdf2,#0a2f49);--ink:light-dark(#06202f,#eaf6fd);--panel:light-dark(#fff,#134463);--pin:light-dark(#06202f,#eaf6fd);--gold:#ffc62b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Lexend,system-ui,sans-serif;overflow-x:clip}
+h1{font-size:clamp(30px,5vw,46px);line-height:1.05;font-weight:800;margin:0}
+p{margin:0}
+button{font:600 16px Lexend,system-ui,sans-serif;min-height:44px;padding:8px 16px;border:2px solid var(--ink);border-radius:12px;background:transparent;color:inherit;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+main{max-width:1160px;margin:auto;padding:24px 16px 48px;display:grid;gap:18px 40px;grid-template-columns:minmax(0,1fr)}
+header{display:grid;gap:6px}
+#board{width:100%;max-width:600px;display:block;margin:auto;touch-action:manipulation}
+#board .c{cursor:pointer}#board .c:focus{outline:none}#board .c:focus-visible polygon{stroke:var(--gold);stroke-width:7}
+#board text{font:600 21px Lexend,system-ui,sans-serif;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+#rolls{margin-top:8px}#roll{background:var(--gold);color:#06202f;border-color:var(--gold)}
+#mode{font:600 16px Lexend,system-ui,sans-serif;min-height:44px;padding:8px 10px;border:2px solid var(--ink);border-radius:12px;background:var(--panel);color:var(--pin)}
+#found .die{flex:0 1 54px;aspect-ratio:1;display:grid;place-items:center;background:#fff;color:#0b0c0e;border-radius:10px;font-weight:800;font-size:20px;box-shadow:0 3px 0 #0003}
+#pad{background:var(--panel);color:var(--pin);border-radius:20px;padding:14px;display:grid;gap:10px}#count{font-weight:600}
+#grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}#grid button{padding:0;font-size:18px;border-color:currentColor;touch-action:manipulation}
+#grid .off{opacity:.3}#grid [aria-pressed=true]{background:var(--gold);color:#06202f;border-color:var(--gold)}
+#scan{display:grid;gap:10px}
+#smsg{font-size:15px}#found{display:flex;gap:6px}#found:empty{display:none}figure{margin:0;flex:0 1 72px;text-align:center}figure canvas{width:100%;display:block;border-radius:8px}figcaption{font-weight:800;font-size:18px}
+.side{display:grid;gap:18px;align-content:start}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+label{font-weight:600;display:block;margin-bottom:6px}
+#nums{width:100%;font:600 18px Lexend,system-ui,sans-serif;min-height:50px;padding:8px 14px;border:2px solid var(--ink);border-radius:12px;background:var(--panel);color:var(--pin)}
+#msg{min-height:24px;margin-top:6px;font-size:15px}
+#out{background:var(--panel);color:var(--pin);border-radius:20px;padding:20px;display:grid;gap:12px}
+#verdict{font-size:26px;line-height:1.15;font-weight:800}
+.big{display:flex;gap:28px;flex-wrap:wrap}.big b{display:block;font-size:52px;line-height:1;font-weight:800}
+#show{background:var(--gold);color:#06202f;border-color:var(--gold)}
+#nav{gap:8px}#nav button{padding-inline:13px}#pos{min-width:60px;text-align:center;font-weight:600}
+[hidden]{display:none!important}
+#key svg{height:74px;width:auto;max-width:31%}
+@media(min-width:820px){main{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-rows:auto 1fr}.pic{grid-row:1/3}}
+</style>
+<main>
+<header><h1>Genius star checker</h1><p>Roll here, or enter the numbers from your real dice.</p>
+<div class="row" id="rolls"><button id="roll">Roll for me</button><select id="mode" aria-label="Which rolls to allow"><option value="any">Any roll</option><option value="star">Star is possible</option><option value="plain">Star, no flipping</option></select><button id="enter" aria-expanded="false" aria-controls="pad">Enter my dice</button></div>
+<section id="pad" hidden><p id="count" role="status"></p><div id="grid"></div></section>
+<div id="scan" hidden><div class="row"><button id="cam">Scan the dice</button><button id="pick">Choose a photo</button><button id="stop" hidden>Stop</button></div>
+<input id="camf" type="file" accept="image/*" capture="environment" hidden><input id="pickf" type="file" accept="image/*" hidden>
+<p id="smsg" role="status">Put all seven dice close together and fill the frame, shooting from straight above.</p></div><div id="found"></div></header>
+<div class="pic"><svg id="board" viewBox="-385 -385 770 770" role="group" aria-label="Board with 48 numbered triangles"></svg></div>
+<div class="side">
+<div><label for="nums">White tile numbers</label><input id="nums" inputmode="text" autocomplete="off" placeholder="4 15 18 28 31 32 40" aria-describedby="msg"><p id="msg" role="status"></p>
+<div class="row"><button id="undo">Undo</button><button id="clear">Clear</button><button id="turn">Turn board</button></div></div>
+<section id="out" aria-live="polite"><p id="verdict"></p><div class="big" id="big"><div><b id="n"></b><span id="nl"></span></div><div><b id="m"></b>with no piece flipped</div></div><p id="why"></p>
+<div class="row" id="nav"><button id="show"></button><button id="prev" aria-label="Previous solution">Back</button><span id="pos"></span><button id="next" aria-label="Next solution">Next</button></div><p id="flip"></p></section>
+<div><p><strong>What counts as flipped?</strong> Only these three pieces change when turned over. This is their normal way up; turning them round on the table is fine.</p><div id="key" class="row" style="margin-top:10px"></div></div>
+</div></main>
+<script>
+//SOLVER
+const H=Math.sqrt(3)/2,cells=[],idx={};
+[[-0,1],[-1,3],[-5,11],[-4,9],[-4,9],[-5,11],[-1,3],[0,1]].forEach(([x0,k],r)=>{for(let i=0;i<k;i++){idx[r+','+(x0+i)]=cells.length;cells.push([r,x0+i])}});
+const up=(r,x)=>(r+x)%2===0,cen=([r,x])=>[x/2,H*(r+(up(r,x)?2/3:1/3))],key=(x,y)=>Math.round(x*100)+','+Math.round(y*100);
+const near={};for(let r=-8;r<9;r++)for(let x=-12;x<13;x++)near[key(...cen([r,x]))]=[r,x];
+const A=[[0,0],[0,1],[0,2],[1,2]],strip=n=>Array.from({length:n},(_,i)=>[0,i]);
+const SHAPE={star:[...A,[1,1],[1,0]],dgreen:[...A,[1,1]],red:strip(5),brown:[...A,[0,3]],lgreen:[...A,[0,-1]],orange:A,purple:[[0,0],[1,0],[1,-1],[1,1]],pink:strip(4),yellow:strip(2),blue:strip(1)};
+const NAMES=Object.keys(SHAPE),PL={},BY={};
+for(const n of NAMES){const seen=new Map();
+ for(const f of[1,-1])for(let k=0;k<6;k++){const t=k*Math.PI/3,c=Math.cos(t),s=Math.sin(t);
+  const o=SHAPE[n].map(q=>{let[X,Y]=cen(q);X*=f;return near[key(X*c-Y*s,X*s+Y*c)]});
+  for(let dr=-9;dr<10;dr++)for(let dx=-14;dx<15;dx++){if((dr+dx)%2)continue;
+   const m=o.map(([r,x])=>idx[(r+dr)+','+(x+dx)]);if(m.includes(undefined))continue;
+   m.sort((a,b)=>a-b);const id=m.join();if(!seen.has(id)){let lo=0,hi=0;for(const i of m)i<24?lo|=1<<i:hi|=1<<(i-24);seen.set(id,{n,m,lo,hi,flip:f<0})}}}
+ PL[n]=[...seen.values()];BY[n]=cells.map((_,i)=>PL[n].filter(p=>p.m.includes(i)))}
+// search fills the emptiest-choice cell first; stops at `max` solutions
+function cover(names,lo,hi,max,out,sol){
+ if(!lo&&!hi){out.push(sol);return}
+ let best=null;
+ for(let i=0;i<48;i++){if(!(i<24?lo>>i&1:hi>>(i-24)&1))continue;
+  const o=[];for(const n of names)for(const p of BY[n][i])if((p.lo&lo)===p.lo&&(p.hi&hi)===p.hi)o.push(p);
+  if(!o.length)return;if(!best||o.length<best.length){best=o;if(o.length===1)break}}
+ for(const p of best){cover(names.filter(n=>n!==p.n),lo&~p.lo,hi&~p.hi,max,out,[...sol,p]);if(out.length>=max)return}}
+function solve(block){
+ let lo=(1<<24)-1,hi=lo;for(const b of block){const i=b-1;i<24?lo&=~(1<<i):hi&=~(1<<(i-24))}
+ const rest=NAMES.filter(n=>n!=='star'),spots=PL.star.filter(p=>(p.lo&lo)===p.lo&&(p.hi&hi)===p.hi),out=[];
+ for(const p of spots)cover(rest,lo&~p.lo,hi&~p.hi,1e9,out,[p]);
+ const fl=s=>s.filter(p=>p.flip).length;out.sort((a,b)=>fl(a)-fl(b));
+ return{spots:spots.length,out,plain:out.filter(s=>!fl(s)).length}}
+//END
+{
+const $=i=>document.getElementById(i),COL={star:'#35a7ea',dgreen:'#0b8068',red:'#d3252f',brown:'#7a524b',lgreen:'#7cc142',orange:'#f57f2c',purple:'#7444bd',pink:'#ee7f97',yellow:'#ffd21f',blue:'#1c4fc4'};
+const LABEL={brown:'brown',lgreen:'light green',pink:'pink'},DARK=['lgreen','orange','pink','yellow','star'];
+let hold=false,st={mode:'any',w:[],turn:0,shown:false,at:0},hist=[],res=null;
+const tri=([r,x])=>up(r,x)?[[x/2,H*r],[x/2-.5,H*(r+1)],[x/2+.5,H*(r+1)]]:[[x/2-.5,H*r],[x/2+.5,H*r],[x/2,H*(r+1)]];
+const spin=([x,y])=>{x*=100;y=(y-4*H)*100;for(let i=0;i<st.turn;i++)[x,y]=[-y,x];return[x,y]};
+const pts=a=>a.map(p=>p.map(v=>v.toFixed(1)).join()).join(' ');
+const starPts=(x,y,R)=>pts(Array.from({length:12},(_,i)=>{const q=i%2?R/Math.sqrt(3):R,t=i*Math.PI/6;return[x+q*Math.cos(t),y+q*Math.sin(t)]}));
+$('board').innerHTML='<g id="tray"></g><g id="cs">'+cells.map((_,i)=>`<g class="c" data-i="${i+1}" tabindex="0" role="button"><polygon/><text>${i+1}</text></g>`).join('')+'</g><g id="top" pointer-events="none"></g>';
+const gs=[...$('cs').children];
+function draw(){
+ const s=res&&st.shown?res.out[st.at]:null,own={};s?.forEach(p=>p.m.forEach(i=>own[i]=p));
+ const all=cells.map(c=>pts(tri(c).map(spin)));
+ $('tray').innerHTML=['#0003','#15171a'].map((f,k)=>`<g fill="${f}" stroke="${f}" stroke-width="44" stroke-linejoin="round" ${k?'':'transform="translate(5 12)" style="opacity:.6"'}>${k?all.map(p=>`<polygon points="${p}"/>`).join(''):`<path d="${all.map(p=>'M'+p.replaceAll(' ','L')+'Z').join('')}"/>`}</g>`).join('');
+ gs.forEach((g,i)=>{const w=st.w.includes(i+1),p=own[i],[a,t]=g.children,[x,y]=spin(cen(cells[i]));
+  a.setAttribute('points',all[i]);a.setAttribute('fill',w?'#fff':p?COL[p.n]:'#2b2f35');a.setAttribute('stroke',p||w?'#0002':'#15171a');a.setAttribute('stroke-width',p||w?1.5:5);
+  t.setAttribute('x',x.toFixed(1));t.setAttribute('y',y.toFixed(1));t.setAttribute('fill',w||p&&DARK.includes(p.n)?'#0b0c0e':'#f2f4f6');
+  g.setAttribute('aria-pressed',w);g.setAttribute('aria-label',`${i+1}${w?', white tile':''}`)});
+ // heavy lines wherever two neighbours belong to different pieces
+ const e={};cells.forEach((c,i)=>{const v=tri(c).map(spin),o=st.w.includes(i+1)?'w'+i:own[i]?.n??'e';for(let k=0;k<3;k++){const q=[v[k],v[(k+1)%3]],id=q.map(p=>p.map(n=>Math.round(n)+0).join()).sort().join('|');(e[id]??=[q]).push(o)}});
+ let h='';for(const[q,a,b]of Object.values(e))if(b&&a!==b)h+=`<path d="M${q[0]}L${q[1]}" stroke="#15171a" stroke-width="7" stroke-linecap="round"/>`;
+ if(s){const c=s[0].m.map(i=>spin(cen(cells[i]))),x=c.reduce((a,p)=>a+p[0],0)/6,y=c.reduce((a,p)=>a+p[1],0)/6;h=`<polygon points="${starPts(x,y,27)}" fill="#ffc62b"/>`+h}
+ $('top').innerHTML=h}
+function text(){
+ const left=7-st.w.length,ok=!!res?.out.length;
+ $('undo').disabled=!hist.length;$('big').hidden=$('nav').hidden=!ok;$('flip').hidden=!ok||!st.shown;
+ if(!res){$('verdict').textContent=left===7?'Add your seven white tiles':`${left} more white tile${left>1?'s':''} to go`;$('why').textContent='The answer appears once all seven are in.';return}
+ $('verdict').textContent=ok?'Yes, you can make the genius star':'No, the genius star is impossible here';
+ if(!ok){$('why').textContent=(res.spots?`The star itself fits in ${res.spots} place${res.spots>1?'s':''}, but the other pieces can never fill what is left.`:'No point on the board has all six triangles around it empty, so the star has nowhere to go.')+(res.any?' You can still finish the board with the light blue pieces apart.':' The board cannot be finished without the star either.');return}
+ const n=res.out.length;$('n').textContent=n.toLocaleString();$('nl').textContent=n>1?'solutions in total':'solution in total';$('m').textContent=res.plain.toLocaleString();
+ $('why').textContent=`The star fits in ${res.spots} place${res.spots>1?'s':''} on this board`+(new Set(res.out.map(s=>s[0].m.join())).size<res.spots?`, and ${new Set(res.out.map(s=>s[0].m.join())).size} of them can be completed.`:'.');
+ $('show').textContent=st.shown?'Hide':'Show me';$('prev').hidden=$('next').hidden=$('pos').hidden=!st.shown||n<2;$('pos').textContent=`${st.at+1} of ${n.toLocaleString()}`;
+ const f=res.out[st.at].filter(p=>p.flip).map(p=>LABEL[p.n]);$('flip').textContent=f.length?'Flip over: '+f.join(', ')+'.':'No pieces need flipping.'}
+let done='';
+function run(){
+ const k=st.w.join();if(k!==done){done=k;res=null}
+ if(!res&&st.w.length===7){res=solve(st.w);if(!res.out.length){const o=[];let lo=(1<<24)-1,hi=lo;for(const b of st.w)b<25?lo&=~(1<<b-1):hi&=~(1<<b-25);
+   const names=[...NAMES.filter(n=>n!=='star'),'t1','t2'];cover(names,lo,hi,1,o,[]);res.any=o.length>0}}
+ st.at=Math.min(st.at,Math.max(0,(res?.out.length??1)-1));try{localStorage.setItem('gs',JSON.stringify(st))}catch{}
+ text();draw();drawPad()}
+for(const n of['t1','t2']){BY[n]=cells.map(()=>[])}
+{
+ // three in a row around a point: every run of three edge-joined triangles
+ const nb=cells.map(([r,x])=>[[r,x-1],[r,x+1],[up(r,x)?r+1:r-1,x]].map(q=>idx[q.join()]).filter(i=>i!==undefined));
+ nb.forEach((l,j)=>l.forEach((a,i)=>l.slice(i+1).forEach(b=>{const m=[a,j,b];let lo=0,hi=0;for(const q of m)q<24?lo|=1<<q:hi|=1<<(q-24);for(const n of['t1','t2'])for(const q of m)BY[n][q].push({n,m,lo,hi})})))}
+function set(w,keep){if(!hold)$('found').replaceChildren();hist.push(st.w);st.w=w;st.shown=false;st.at=0;if(!keep)$('nums').value=w.join(' ');run()}
+function tap(i){$('msg').textContent='';if(st.w.includes(i))set(st.w.filter(x=>x!==i));else if(st.w.length>6)$('msg').textContent='All seven are placed. Tap a white one to take it off first.';else set([...st.w,i])}
+$('cs').addEventListener('click',e=>{const g=e.target.closest('.c');if(g)tap(+g.dataset.i)});
+$('cs').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();tap(+e.target.dataset.i)}});
+$('nums').addEventListener('input',e=>{const a=(e.target.value.match(/\d+/g)||[]).map(Number),u=[...new Set(a)],bad=u.filter(n=>n<1||n>48),good=u.filter(n=>n>0&&n<49);
+ $('msg').textContent=bad.length?`${bad.join(', ')} is not on the board. Use 1 to 48.`:a.length>u.length?'You have typed the same number twice.':good.length>7?'Only the first seven are used.':'';
+ const w=good.slice(0,7);if(w.join()!==st.w.join())set(w,true)});
+// The seven real dice. No number is on two dice, so a good scan has exactly one number from each.
+const DICE=[[1,5,15,34,44,48],[2,4,7,8,9,11,16,17],[10,27,31],[12,13,23,24,32,33,41,42],[18,22,39],[19,20,21,28,29,30],[25,26,36,37,38,40,45,47]];
+const chips=w=>$('found').replaceChildren(...w.map(n=>{const b=document.createElement('div');b.className='die';b.textContent=n;return b}));
+// tap-your-dice pad: one button per number that is on a die; picking one greys out the rest of that die
+const pad=on=>{$('pad').hidden=!on;$('enter').textContent=on?'Close':'Enter my dice';$('enter').setAttribute('aria-expanded',on)};
+$('grid').append(...DICE.flat().sort((a,b)=>a-b).map(n=>{const b=document.createElement('button');b.textContent=n;b.dataset.n=n;b.onclick=()=>{
+ const d=DICE.find(l=>l.includes(n)),w=st.w.filter(x=>!d.includes(x));if(!st.w.includes(n))w.push(n);w.sort((a,b)=>a-b);$('msg').textContent='';set(w);
+ if(w.length===7){pad(false);chips(w);$('smsg').textContent=TIP;$('enter').focus({preventScroll:true})}};return b}));
+$('enter').onclick=()=>{const on=$('pad').hidden;if(on&&st.w.length)set([]);pad(on)};
+function drawPad(){for(const b of $('grid').children){const n=+b.dataset.n,me=st.w.includes(n),d=DICE.find(l=>l.includes(n));b.setAttribute('aria-pressed',me);b.className=!me&&d.some(x=>st.w.includes(x))?'off':''}
+ $('count').textContent=st.w.length?`${st.w.length} of 7 dice in. Tap the next one.`:'Tap the number on top of each die, in any order.'}
+const TIP=$('smsg').textContent,any=()=>DICE.map(d=>d[Math.floor(Math.random()*d.length)]).sort((a,b)=>a-b);
+// keep rolling until the board suits the chosen mode; about 6 in 10 real rolls allow the star
+$('roll').onclick=()=>{pad(false);let w=any();if(st.mode!=='any')for(let i=0;i<300;i++){const q=solve(w);if(st.mode==='star'?q.out.length:q.plain)break;w=any()}
+ set(w);$('msg').textContent='';$('smsg').textContent=TIP;chips(w)};
+$('mode').onchange=e=>{st.mode=e.target.value;run()};
+const LIST=DICE.map((d,i)=>`Die ${i+1}: ${d.join(', ')}`).join('\n');
+const RULES=`Each die is white and carries only the numbers on one of these lists. No number is on two dice:
+${LIST}
+For every die, read ALL the numbers you can see on it. All of them must come from one list, which tells you which die it is and settles numbers that are upside down or sideways. Then decide which face is on TOP: it points straight at the camera, looks largest and least squashed, and is usually in the middle of the die. Side faces look narrow, slanted or shaded. "top" is the number on the top face and "sides" is the other numbers you see. Never guess a die you cannot read.`;
+const FIND=`This photo, taken from above, should show seven dice from a puzzle game, some with 6 sides and some with 8. Ignore any game board, coloured pieces and white triangular tiles with a black star.
+${RULES}
+Also give where each die is: x and y of its centre as fractions of the image width and height from the top left, and size, its width as a fraction of the image width.
+Reply with only JSON: {"dice":[{"x":0.41,"y":0.52,"size":0.08,"top":15,"sides":[5,48]}]}. If you can see a die but not read it, still list it with "top":null.`;
+const ZOOM=`These images hold close-up tiles, each centred on one die photographed from above and marked with a yellow letter. A tile may show part of a neighbouring die at its edge: read only the die in the centre.
+${RULES}
+Reply with only JSON, one entry per letter: {"dice":[{"tile":"A","top":15,"sides":[5,48]}]}. Use "top":null if you cannot read it.`;
+let sample=null,ctl=null;
+const which=n=>DICE.findIndex(l=>l.includes(n)),list=v=>Array.isArray(v?.dice)?v.dice.filter(Boolean).slice(0,14):[];
+// one reading becomes votes; a top number that its own side numbers contradict counts for less
+function vote(V,v,w){for(const x of list(v)){const n=Number(x?.top),d=which(n);if(d<0)continue;const sd=(Array.isArray(x.sides)?x.sides:[]).map(Number).filter(q=>which(q)>=0),odd=sd.filter(q=>which(q)!==d).length>sd.length/2;V[d][n]=(V[d][n]||0)+(odd?w/4:w)}}
+const best=V=>V.map(o=>Object.entries(o).sort((a,b)=>b[1]-a[1])[0]?.[0]).map(n=>n&&+n);
+const same=(a,b)=>a.every((n,i)=>n&&n===b[i]);
+async function load(f){try{return await createImageBitmap(f,{imageOrientation:'from-image'})}catch{const i=new Image();i.src=URL.createObjectURL(f);await i.decode();return i}}
+const blob=c=>new Promise((r,j)=>c.toBlob(b=>b?r(b):j({code:'image_rejected'}),'image/jpeg',.93));
+function canvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c}
+function crop(im,W,HH,d,g,x,y,z){const q=Math.max(d.size*1.8*W,W*.05);g.fillStyle='#777';g.fillRect(x,y,z,z);g.save();g.beginPath();g.rect(x,y,z,z);g.clip();const k=z/q;g.drawImage(im,x-(d.x*W-q/2)*k,y-(d.y*HH-q/2)*k,W*k,HH*k);g.restore()}
+const WHY={cancelled:'Stopped.',rate_limited:'Claude is busy or you have reached a usage limit. Try again later, or tap the numbers in.',image_rejected:'That file could not be used. Try another photo.',session_expired:'Sign in to Claude again, then retry.'};
+async function scan(f){if(!f||!sample||ctl)return;const me=ctl=new AbortController(),say=t=>$('smsg').textContent=t,o={signal:me.signal,cache:false};
+ $('roll').disabled=$('cam').disabled=$('pick').disabled=true;$('stop').hidden=false;$('found').replaceChildren();say('Finding the dice…');
+ try{pad(false);const im=await load(f).catch(()=>{throw{code:'image_rejected'}}),W=im.width,HH=im.height,k=Math.min(1,1800/Math.max(W,HH)),c=canvas(Math.round(W*k),Math.round(HH*k));
+  c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+  const one=await sample.json(FIND,{...o,images:await blob(c)}),V=DICE.map(()=>({}));vote(V,one,1);const first=best(V);
+  const at=list(one).map(d=>({x:+d.x,y:+d.y,size:+d.size,top:+d.top})).filter(d=>d.x>=0&&d.x<=1&&d.y>=0&&d.y<=1&&d.size>0&&d.size<=1).slice(0,8);
+  if(at.length){say(`Found ${at.length} ${at.length>1?'dice':'die'}. Zooming in on each one…`);
+   const sheets=[];for(let i=0;i<at.length;i+=4){const z=540,s=canvas(z*2,z*2),g=s.getContext('2d');g.fillStyle='#777';g.fillRect(0,0,z*2,z*2);
+    at.slice(i,i+4).forEach((d,j)=>{const x=j%2*z,y=(j>>1)*z;crop(im,W,HH,d,g,x,y,z);g.fillStyle='#ffc62b';g.fillRect(x,y,58,58);g.fillStyle='#000';g.font='bold 44px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('ABCDEFGH'[i+j],x+29,y+31);g.strokeStyle='#000';g.lineWidth=4;g.strokeRect(x,y,z,z)});sheets.push(await blob(s))}
+   const V2=DICE.map(()=>({})),two=await sample.json(ZOOM,{...o,images:sheets});vote(V,two,2);vote(V2,two,2);
+   let last=two;if(!same(best(V2),first)){say('Double-checking the ones that were hard to read…');try{last=await sample.json(ZOOM,{...o,images:sheets,modelTier:'complex'});vote(V,last,2)}catch(e){if(e?.code==='cancelled')throw e}}
+   const w=best(V).filter(Boolean);
+   $('found').replaceChildren(...at.map((d,i)=>{const L='ABCDEFGH'[i],r=[last,two].map(v=>list(v).find(x=>x?.tile===L)).find(x=>x&&w.includes(Number(x.top))),n=r?Number(r.top):w.includes(d.top)?d.top:null,b=document.createElement('figure'),q=canvas(144,144),t=document.createElement('figcaption');crop(im,W,HH,d,q.getContext('2d'),0,0,144);t.textContent=n??'?';b.append(q,t);return b}))}
+  const w=best(V).filter(Boolean).sort((a,b)=>a-b);
+  if(!w.length)say('No dice found in that photo. Get closer, with all seven dice in the frame.');
+  else{hold=true;set(w);hold=false;say(w.length===7?'All seven dice read.':`Read ${w.length} of 7. ${7-w.length>1?'The others are':'The last one is'} hidden, blurred or cut off, so take another photo with all seven in the frame.`)}
+ }catch(e){if(['not_granted','sampling_disabled','not_declared','capability_disabled','capability_removed','images_unavailable'].includes(e?.code)){say('Scanning is off because Claude was not allowed for this page. You can still tap or type the numbers.');sample=null}
+  else say(WHY[e?.code]||'The scan did not work. Try again, or tap the numbers in.')}
+ finally{ctl=null;$('stop').hidden=true;$('roll').disabled=false;$('cam').disabled=$('pick').disabled=!sample}}
+for(const k of['cam','pick']){$(k).onclick=()=>$(k+'f').click();$(k+'f').onchange=e=>{const f=e.target.files[0];e.target.value='';scan(f)}}
+$('stop').onclick=()=>ctl?.abort();
+(async()=>{try{const s=await window.claude?.use?.('sample');if(s&&(await s.limits())?.images){sample=s;$('scan').hidden=false}}catch{}})();
+$('undo').onclick=()=>{if(!hist.length)return;$('found').replaceChildren();st.w=hist.pop();st.shown=false;st.at=0;$('nums').value=st.w.join(' ');$('msg').textContent='';run()};
+$('clear').onclick=()=>{$('msg').textContent='';if(st.w.length)set([]);else $('nums').value=''};
+$('turn').onclick=()=>{st.turn=(st.turn+1)%4;run()};
+$('show').onclick=()=>{st.shown=!st.shown;run()};
+const go=d=>{const n=res.out.length;st.at=(st.at+d+n)%n;run()};$('prev').onclick=()=>go(-1);$('next').onclick=()=>go(1);
+$('key').innerHTML=['brown','lgreen','pink'].map(n=>{const t=SHAPE[n].map(tri),X=t.flat().map(p=>p[0]),Y=t.flat().map(p=>p[1]),x=Math.min(...X),y=Math.min(...Y);
+ return`<svg role="img" aria-label="${LABEL[n]} piece" viewBox="${x-.05} ${y-.05} ${Math.max(...X)-x+.1} ${Math.max(...Y)-y+.1}">${t.map(p=>`<polygon points="${p.map(q=>q.join()).join(' ')}" fill="${COL[n]}" stroke="#15171a" stroke-width=".05" stroke-linejoin="round"/>`).join('')}</svg>`}).join('');
+function start(d){let s=d?.w?d:null;if(!s)try{s=JSON.parse(localStorage.getItem('gs'))}catch{}
+ if(Array.isArray(s?.w)&&s.w.length<8&&s.w.every(n=>n>0&&n<49))st={...st,...s};if(!['any','star','plain'].includes(st.mode))st.mode='any';$('mode').value=st.mode;$('nums').value=st.w.join(' ');run();pad(!st.w.length)}
+const hot=window.claude?.hot;hot?.snapshot?.(()=>st);hot?.ready?hot.ready(start):start(hot?.data);
+}
+</script></body></html>
