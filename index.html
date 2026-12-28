@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Genius star checker</title>
-<meta name="claude:search" content="A solver for the Genius Star triangle puzzle. Enter the seven blocked numbers, by rolling virtual dice, tapping the numbers rolled on real dice, tapping the star-shaped board or typing them, and it says whether the light blue genius star can be made, how many solutions exist, and how many need no flipped pieces. Solutions can be paged through on the board. Black star board on a bright blue page.">
+<meta name="claude:search" content="A solver for the Genius Star triangle puzzle. Enter the seven blocked numbers, by rolling virtual dice, tapping the numbers rolled on real dice, tapping the star-shaped board or typing them, and it says whether the light blue genius star can be made, how many solutions exist, and how many need no flipped pieces. Solutions can be paged through on the board, and a timer records how long each puzzle takes. Black star board on a bright blue page.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -28,6 +28,10 @@ header{display:grid;gap:6px}
 #pad{background:var(--panel);color:var(--pin);border-radius:20px;padding:14px;display:grid;gap:10px}#count{font-weight:600}
 #grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}#grid button{padding:0;font-size:18px;border-color:currentColor;touch-action:manipulation}
 #grid .off{opacity:.3}#grid [aria-pressed=true]{background:var(--gold);color:#06202f;border-color:var(--gold)}
+#timer{background:var(--panel);color:var(--pin);border-radius:20px;padding:12px 16px;display:grid;gap:8px;margin-top:6px}#timer button{border-color:currentColor}
+#clock{font-size:38px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums;min-width:104px}#timer #go{background:var(--gold);color:#06202f;border-color:var(--gold)}
+#tmsg:empty,#times:empty{display:none}#tmsg{font-weight:600}#times{list-style:none;margin:0;padding:0}#times li{display:flex;align-items:center;gap:12px;border-top:1px solid color-mix(in srgb,currentColor 20%,transparent)}
+#times b{font-size:20px;min-width:62px;font-variant-numeric:tabular-nums}#times span{flex:1;font-size:14px;line-height:1.35;padding:6px 0}#times button{border:0;padding:8px;font-size:14px;text-decoration:underline}
 #scan{display:grid;gap:10px}
 #smsg{font-size:15px}#found{display:flex;gap:6px}#found:empty{display:none}figure{margin:0;flex:0 1 72px;text-align:center}figure canvas{width:100%;display:block;border-radius:8px}figcaption{font-weight:800;font-size:18px}
 .side{display:grid;gap:18px;align-content:start}
@@ -51,7 +55,8 @@ footer{max-width:1160px;margin:auto;padding:0 16px 32px;font-size:14px}
 <section id="pad" hidden><p id="count" role="status"></p><div id="grid"></div></section>
 <div id="scan" hidden><div class="row"><button id="cam">Scan the dice</button><button id="pick">Choose a photo</button><button id="stop" hidden>Stop</button></div>
 <input id="camf" type="file" accept="image/*" capture="environment" hidden><input id="pickf" type="file" accept="image/*" hidden>
-<p id="smsg" role="status">Put all seven dice close together and fill the frame, shooting from straight above.</p></div><div id="found"></div></header>
+<p id="smsg" role="status">Put all seven dice close together and fill the frame, shooting from straight above.</p></div><div id="found"></div>
+<section id="timer" aria-label="Puzzle timer"><div class="row"><output id="clock">0:00</output><button id="go">Start timer</button><button id="cancel" hidden>Cancel</button></div><p id="tmsg" role="status"></p><ol id="times"></ol><button id="more" hidden></button></section></header>
 <div class="pic"><svg id="board" viewBox="-385 -385 770 770" role="group" aria-label="Board with 48 numbered triangles"></svg></div>
 <div class="side">
 <div><label for="nums">White tile numbers</label><input id="nums" inputmode="text" autocomplete="off" placeholder="4 15 18 28 31 32 40" aria-describedby="msg"><p id="msg" role="status"></p>
@@ -95,7 +100,7 @@ function solve(block){
 {
 const $=i=>document.getElementById(i),COL={star:'#35a7ea',dgreen:'#0b8068',red:'#d3252f',brown:'#7a524b',lgreen:'#7cc142',orange:'#f57f2c',purple:'#7444bd',pink:'#ee7f97',yellow:'#ffd21f',blue:'#1c4fc4'};
 const LABEL={brown:'brown',lgreen:'light green',pink:'pink'},DARK=['lgreen','orange','pink','yellow','star'];
-let hold=false,st={mode:'any',w:[],turn:0,shown:false,at:0},hist=[],res=null;
+let hold=false,st={t0:0,peek:false,times:[],mode:'any',w:[],turn:0,shown:false,at:0},hist=[],res=null;
 const tri=([r,x])=>up(r,x)?[[x/2,H*r],[x/2-.5,H*(r+1)],[x/2+.5,H*(r+1)]]:[[x/2-.5,H*r],[x/2+.5,H*r],[x/2,H*(r+1)]];
 const spin=([x,y])=>{x*=100;y=(y-4*H)*100;for(let i=0;i<st.turn;i++)[x,y]=[-y,x];return[x,y]};
 const pts=a=>a.map(p=>p.map(v=>v.toFixed(1)).join()).join(' ');
@@ -207,12 +212,29 @@ $('stop').onclick=()=>ctl?.abort();
 $('undo').onclick=()=>{if(!hist.length)return;$('found').replaceChildren();st.w=hist.pop();st.shown=false;st.at=0;$('nums').value=st.w.join(' ');$('msg').textContent='';run()};
 $('clear').onclick=()=>{$('msg').textContent='';if(st.w.length)set([]);else $('nums').value=''};
 $('turn').onclick=()=>{st.turn=(st.turn+1)%4;run()};
-$('show').onclick=()=>{st.shown=!st.shown;run()};
+$('show').onclick=()=>{st.shown=!st.shown;if(st.shown&&st.t0)st.peek=true;run()};
 const go=d=>{const n=res.out.length;st.at=(st.at+d+n)%n;run()};$('prev').onclick=()=>go(-1);$('next').onclick=()=>go(1);
 $('key').innerHTML=['brown','lgreen','pink'].map(n=>{const t=SHAPE[n].map(tri),X=t.flat().map(p=>p[0]),Y=t.flat().map(p=>p[1]),x=Math.min(...X),y=Math.min(...Y);
  return`<svg role="img" aria-label="${LABEL[n]} piece" viewBox="${x-.05} ${y-.05} ${Math.max(...X)-x+.1} ${Math.max(...Y)-y+.1}">${t.map(p=>`<polygon points="${p.map(q=>q.join()).join(' ')}" fill="${COL[n]}" stroke="#15171a" stroke-width=".05" stroke-linejoin="round"/>`).join('')}</svg>`}).join('');
+// Timer. Works from the start time, so it stays right if the phone locks or the page reloads.
+const fmt=ms=>{const s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor(s/60)%60,z=n=>String(n).padStart(2,'0');return(h?h+':'+z(m):m)+':'+z(s%60)};
+const save=()=>{try{localStorage.setItem('gs',JSON.stringify(st))}catch{}};
+let tick=0,allTimes=false;
+const bestOf=l=>l.reduce((a,t)=>!t.peek&&(!a||t.ms<a.ms)?t:a,null);
+function clock(){if(st.t0)$('clock').textContent=fmt(Math.max(0,Date.now()-st.t0))}
+function drawTimer(){const on=!!st.t0;$('go').textContent=on?'Done!':'Start timer';$('cancel').hidden=!on;clearInterval(tick);if(on){clock();tick=setInterval(clock,250)}
+ const b=bestOf(st.times);$('times').replaceChildren(...st.times.slice(0,allTimes?50:3).map(t=>{const li=document.createElement('li'),k=document.createElement('b'),x=document.createElement('span'),d=document.createElement('button');
+  k.textContent=fmt(t.ms);x.textContent=[t===b&&st.times.length>1?'Best':'',new Date(t.at).toLocaleDateString(undefined,{day:'numeric',month:'short'}),t.peek?'looked at a solution':'',t.w.length===7?'dice '+t.w.join(' '):''].filter(Boolean).join(' · ');
+  d.textContent='Delete';d.setAttribute('aria-label','Delete time '+fmt(t.ms));d.onclick=()=>{st.times=st.times.filter(q=>q!==t);save();drawTimer()};li.append(k,x,d);return li}));
+ $('more').hidden=st.times.length<4;$('more').textContent=allTimes?'Show fewer':`Show all ${st.times.length} times`}
+$('go').onclick=()=>{if(!st.t0){st.t0=Date.now();st.peek=false;st.shown=false;$('tmsg').textContent='';run()}
+ else{const t={ms:Date.now()-st.t0,at:Date.now(),w:[...st.w],peek:st.peek},old=bestOf(st.times);st.t0=0;st.times=[t,...st.times].slice(0,50);$('clock').textContent=fmt(t.ms);
+  $('tmsg').textContent=t.peek?'Saved, but it can’t be your best because you looked at a solution.':old&&t.ms<old.ms?`New best! ${fmt(old.ms)} was the one to beat.`:old?`Saved. Your best is ${fmt(old.ms)}.`:'First time saved.';save()}
+ drawTimer()};
+$('cancel').onclick=()=>{st.t0=0;$('clock').textContent='0:00';$('tmsg').textContent='Timer cancelled. Nothing saved.';save();drawTimer()};
+$('more').onclick=()=>{allTimes=!allTimes;drawTimer()};
 function start(d){let s=d?.w?d:null;if(!s)try{s=JSON.parse(localStorage.getItem('gs'))}catch{}
- if(Array.isArray(s?.w)&&s.w.length<8&&s.w.every(n=>n>0&&n<49))st={...st,...s};if(!['any','star','plain'].includes(st.mode))st.mode='any';$('mode').value=st.mode;$('nums').value=st.w.join(' ');run();pad(!st.w.length)}
+ if(Array.isArray(s?.w)&&s.w.length<8&&s.w.every(n=>n>0&&n<49))st={...st,...s};if(!Number.isFinite(st.t0)||st.t0>Date.now())st.t0=0;st.times=(Array.isArray(st.times)?st.times:[]).filter(t=>Number.isFinite(t?.ms)&&Number.isFinite(t.at)&&Array.isArray(t.w));if(!['any','star','plain'].includes(st.mode))st.mode='any';$('mode').value=st.mode;$('nums').value=st.w.join(' ');run();pad(!st.w.length);drawTimer()}
 const hot=window.claude?.hot;hot?.snapshot?.(()=>st);hot?.ready?hot.ready(start):start(hot?.data);
 }
 </script></body></html>
