@@ -10,7 +10,7 @@ Solver and virtual dice for the Genius Star puzzle. It tells you whether the lig
 2. Copy the white tiles onto your real board.
 3. Try to solve it. The answer box says whether the star is possible and how many solutions there are.
 4. Stuck? Tap **Show me** and page through the solutions.
-5. Want to race yourself? Tap **Start timer** before you begin and **Done!** when you finish. Times are saved in your own browser.
+5. Want to race yourself? Tap **Start timer** before you begin and **Done!** when you finish. The **Solved** tab lists every puzzle with its time, your best and your average, and lets you play the same roll again. Times are saved in your own browser.
 
 ## Roll modes
 
